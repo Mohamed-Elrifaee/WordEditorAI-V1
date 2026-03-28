@@ -1,0 +1,102 @@
+# User-specific files
+*.rsuser
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# Visual Studio / editors
+.vs/
+.vscode/
+.idea/
+_ReSharper*/
+*.[Rr]e[Ss]harper
+*.DotSettings.user
+
+# Build outputs
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Dd]ebugPublic/
+[Rr]elease/
+[Rr]eleases/
+[Bb]uild/
+bld/
+out/
+x64/
+x86/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+artifacts/
+BundleArtifacts/
+publish/
+Publish/
+app.publish/
+dist/
+node_modules/
+packages/
+TestResults/
+[Tt]est[Rr]esult*/
+
+# Generated Office / VSTO artifacts
+*.vsto
+*.manifest
+*.deployment.application
+*.publish.xml
+_PublishedWebsites/
+Generated\ Files/
+GeneratedFiles/
+*_i.c
+*_p.c
+*_h.h
+*.g.cs
+*.g.i.cs
+*.designer.cs.cache
+
+# Packages and tooling caches
+*.nupkg
+*.snupkg
+*.nuspec
+project.assets.json
+project.nuget.cache
+[Bb]enchmark[Dd]ot[Nn]et.Artifacts/
+
+# Diagnostics and temp files
+*.log
+*.tlog
+*.tmp
+*.temp
+*.cache
+*.pid
+coverage/
+coverage-results/
+*.coverage
+*.coveragexml
+
+# Secrets and local overrides
+.env
+*.env
+*.pfx
+*.snk
+*.key
+*.cer
+*.local.json
+*.secrets.json
+secrets.json
+appsettings.Development.json
+appsettings.Local.json
+app-settings.local.*
+
+# Backup and OS files
+*.bak
+*.orig
+*.rej
+*.swp
+*.swo
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Installer-generated files
+setup.inf
+setup.rpt

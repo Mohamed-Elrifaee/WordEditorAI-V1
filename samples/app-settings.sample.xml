@@ -1,0 +1,16 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<AppSettings>
+  <OpenRouterBaseUrl>https://openrouter.ai/api/v1</OpenRouterBaseUrl>
+  <ChatCompletionsPath>/chat/completions</ChatCompletionsPath>
+  <DefaultModel>openai/gpt-4.1-mini</DefaultModel>
+  <TimeoutSeconds>60</TimeoutSeconds>
+  <MaxInputCharacters>12000</MaxInputCharacters>
+  <HttpReferer></HttpReferer>
+  <XTitle>WordAiAddin</XTitle>
+  <DefaultMode>ImproveWriting</DefaultMode>
+  <Temperature>0.2</Temperature>
+  <TopP>1</TopP>
+  <MaxTokens>0</MaxTokens>
+  <DebugLoggingEnabled>false</DebugLoggingEnabled>
+  <PrivacyNoticeAcknowledged>false</PrivacyNoticeAcknowledged>
+</AppSettings>

@@ -1,0 +1,84 @@
+﻿# Setup
+
+## Visual Studio Prerequisites
+
+Install Visual Studio 2022 with:
+
+- `.NET desktop development`
+- `Office/SharePoint development`
+
+Also install:
+
+- .NET Framework 4.8 targeting pack
+- Microsoft Visual Studio Tools for Office Runtime
+
+## Office Prerequisites
+
+- Microsoft Word Desktop installed locally
+- permission to load Word add-ins for the current Windows user
+
+## Build The Add-in
+
+```powershell
+& "C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe" .\WordAiAddin.sln /t:Clean,Build /p:Configuration=Release
+```
+
+Expected Release outputs under `src\WordAiAddin\bin\Release`:
+
+- `WordAiAddin.dll`
+- `WordAiAddin.dll.manifest`
+- `WordAiAddin.vsto`
+- `Microsoft.Office.Tools.Common.v4.0.Utilities.dll`
+
+## Build The MSI
+
+```powershell
+powershell.exe -ExecutionPolicy Bypass -File .\installer\Build-WordAiAddinMsi.ps1 -Configuration Release
+```
+
+Expected MSI output:
+
+- `artifacts\installer\WordAiAddin-1.0.0.msi`
+
+## Install For Local Validation
+
+Recommended path:
+
+```powershell
+powershell.exe -ExecutionPolicy Bypass -File .\installer\Install-WordAiAddin.ps1
+```
+
+This helper:
+
+- checks for .NET Framework 4.8+
+- checks for the VSTO runtime
+- checks for Microsoft Word Desktop
+- installs the MSI into `%LOCALAPPDATA%\Programs\WordAiAddin`
+- registers the installed `.vsto` with the VSTO runtime for the current user
+- refreshes the Word add-in registry entry with the public ribbon name and description
+
+For upgrade or update validation, run the same install helper again with the new MSI. The helper removes the previous MSI package first and then installs the new one.
+
+## Configure OpenRouter After Install
+
+1. Open Word.
+2. Confirm the `AI Writing Assistant` ribbon is visible.
+3. Open `Settings`.
+4. Enter a valid OpenRouter API key, base URL, chat path, and model.
+5. Save.
+6. Click `Test Connection`.
+
+## Uninstall
+
+Use the helper so both the VSTO registration and the MSI payload are removed:
+
+```powershell
+powershell.exe -ExecutionPolicy Bypass -File .\installer\Uninstall-WordAiAddin.ps1
+```
+
+## Signing Note
+
+This public source export does not include any signing certificate or private key.
+
+If you need signed VSTO manifests or release packaging, create or import your own local code-signing certificate outside the repository and configure the project for your environment before publishing builds.
+
