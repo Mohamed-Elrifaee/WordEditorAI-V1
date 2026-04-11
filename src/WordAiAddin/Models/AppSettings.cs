@@ -5,11 +5,13 @@ namespace WordAiAddin.Models;
 
 public sealed class AppSettings
 {
-    public string OpenRouterBaseUrl { get; set; } = "https://openrouter.ai/api/v1";
+    public AiProviderType Provider { get; set; } = AiProviderType.OpenRouter;
+
+    public string BaseUrl { get; set; } = "https://openrouter.ai/api/v1";
 
     public string ChatCompletionsPath { get; set; } = "/chat/completions";
 
-    public string DefaultModel { get; set; } = string.Empty;
+    public string ModelName { get; set; } = string.Empty;
 
     public int TimeoutSeconds { get; set; } = 60;
 
@@ -37,6 +39,43 @@ public sealed class AppSettings
     [XmlIgnore]
     public string MaskedApiKey { get; set; } = string.Empty;
 
+    [XmlIgnore]
+    public bool HasOpenRouterStoredApiKey { get; set; }
+
+    [XmlIgnore]
+    public string MaskedOpenRouterApiKey { get; set; } = string.Empty;
+
+    [XmlIgnore]
+    public bool HasLocalStoredApiKey { get; set; }
+
+    [XmlIgnore]
+    public string MaskedLocalApiKey { get; set; } = string.Empty;
+
+    [XmlIgnore]
+    public string OpenRouterBaseUrl
+    {
+        get => BaseUrl;
+        set => BaseUrl = value;
+    }
+
+    [XmlIgnore]
+    public string DefaultModel
+    {
+        get => ModelName;
+        set => ModelName = value;
+    }
+
+    [XmlIgnore]
+    public bool RequiresApiKey => Provider == AiProviderType.OpenRouter;
+
+    [XmlIgnore]
+    public bool UsesOpenRouterHeaders => Provider == AiProviderType.OpenRouter;
+
+    public string GetProviderDisplayName()
+    {
+        return Provider == AiProviderType.Local ? "Local" : "OpenRouter";
+    }
+
     public static AppSettings CreateDefaults()
     {
         return new AppSettings();
@@ -46,9 +85,10 @@ public sealed class AppSettings
     {
         return new AppSettings
         {
-            OpenRouterBaseUrl = OpenRouterBaseUrl,
+            Provider = Provider,
+            BaseUrl = BaseUrl,
             ChatCompletionsPath = ChatCompletionsPath,
-            DefaultModel = DefaultModel,
+            ModelName = ModelName,
             TimeoutSeconds = TimeoutSeconds,
             MaxInputCharacters = MaxInputCharacters,
             HttpReferer = HttpReferer,
@@ -61,6 +101,10 @@ public sealed class AppSettings
             PrivacyNoticeAcknowledged = PrivacyNoticeAcknowledged,
             HasStoredApiKey = HasStoredApiKey,
             MaskedApiKey = MaskedApiKey,
+            HasOpenRouterStoredApiKey = HasOpenRouterStoredApiKey,
+            MaskedOpenRouterApiKey = MaskedOpenRouterApiKey,
+            HasLocalStoredApiKey = HasLocalStoredApiKey,
+            MaskedLocalApiKey = MaskedLocalApiKey,
         };
     }
 }

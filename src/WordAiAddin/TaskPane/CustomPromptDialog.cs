@@ -41,7 +41,7 @@ public sealed class CustomPromptDialog : Form
         {
             AutoSize = true,
             MaximumSize = new Size(580, 0),
-            Text = "Enter the instruction to apply to the selected text. The selected text will be sent to the configured OpenRouter model.",
+                Text = "Enter the instruction to apply to the selected text. The selected text will be sent to the configured AI provider.",
             Margin = new Padding(0, 0, 0, 8),
         };
 

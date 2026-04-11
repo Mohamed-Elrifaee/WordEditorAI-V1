@@ -158,7 +158,7 @@ if (-not (Test-Path $wordAddinRegistryPath)) {
 }
 
 Set-ItemProperty -Path $wordAddinRegistryPath -Name FriendlyName -Value 'AI Writing Assistant'
-Set-ItemProperty -Path $wordAddinRegistryPath -Name Description -Value 'AI-assisted editing add-in for Microsoft Word via OpenRouter.'
+Set-ItemProperty -Path $wordAddinRegistryPath -Name Description -Value 'AI-assisted editing add-in for Microsoft Word via OpenRouter or local OpenAI-compatible providers.'
 Set-ItemProperty -Path $wordAddinRegistryPath -Name LoadBehavior -Value 3 -Type DWord
 
 Write-Host 'WordAiAddin MSI installation completed successfully.'

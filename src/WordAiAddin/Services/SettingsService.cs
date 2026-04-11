@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Xml.Linq;
 using System.Xml.Serialization;
 using WordAiAddin.Infrastructure;
 using WordAiAddin.Models;
@@ -9,7 +10,8 @@ namespace WordAiAddin.Services;
 
 public sealed class SettingsService
 {
-    private const string ApiKeySecretName = "openrouter-api-key";
+    private const string OpenRouterApiKeySecretName = "openrouter-api-key";
+    private const string LocalApiKeySecretName = "local-provider-api-key";
     private readonly LoggingService _loggingService;
     private readonly SecureStorage _secureStorage;
     private readonly string _settingsDirectory;
@@ -42,8 +44,10 @@ public sealed class SettingsService
             _loggingService.LogInfo(
                 string.Format(
                     CultureInfo.InvariantCulture,
-                    "Settings loaded. ModelConfigured={0}; ApiKeyConfigured={1}; TimeoutSeconds={2}; MaxInputCharacters={3}; DebugLogging={4}; PrivacyNoticeAcknowledged={5}.",
-                    !string.IsNullOrWhiteSpace(settings.DefaultModel),
+                    "Settings loaded. Provider={0}; BaseUrl={1}; ModelConfigured={2}; ApiKeyConfigured={3}; TimeoutSeconds={4}; MaxInputCharacters={5}; DebugLogging={6}; PrivacyNoticeAcknowledged={7}.",
+                    settings.GetProviderDisplayName(),
+                    settings.BaseUrl,
+                    !string.IsNullOrWhiteSpace(settings.ModelName),
                     settings.HasStoredApiKey,
                     settings.TimeoutSeconds,
                     settings.MaxInputCharacters,
@@ -62,7 +66,7 @@ public sealed class SettingsService
     public OperationResult SaveSettings(AppSettings candidate, string? newApiKey, bool replaceStoredApiKey)
     {
         AppSettings settings = Sanitize(candidate);
-        bool hasExistingApiKey = HasStoredApiKey();
+        bool hasExistingApiKey = HasStoredApiKey(settings.Provider);
         bool apiKeyWillExist = replaceStoredApiKey
             ? !string.IsNullOrWhiteSpace(newApiKey)
             : hasExistingApiKey;
@@ -81,7 +85,7 @@ public sealed class SettingsService
             if (replaceStoredApiKey)
             {
                 string replacementApiKey = newApiKey!.Trim();
-                OperationResult secureSaveResult = _secureStorage.SaveSecret(ApiKeySecretName, replacementApiKey);
+                OperationResult secureSaveResult = _secureStorage.SaveSecret(GetApiKeySecretName(settings.Provider), replacementApiKey);
                 if (!secureSaveResult.Success)
                 {
                     _loggingService.LogError("Failed to save API key securely: " + secureSaveResult.Message);
@@ -93,10 +97,11 @@ public sealed class SettingsService
             _loggingService.LogInfo(
                 string.Format(
                     CultureInfo.InvariantCulture,
-                    "Settings saved. BaseUrl={0}; Path={1}; Model={2}; TimeoutSeconds={3}; MaxInputCharacters={4}; DefaultMode={5}; Temperature={6}; TopP={7}; MaxTokens={8}; DebugLogging={9}; ApiKeyUpdated={10}; ApiKeyConfigured={11}; PrivacyNoticeAcknowledged={12}.",
-                    settings.OpenRouterBaseUrl,
+                    "Settings saved. Provider={0}; BaseUrl={1}; Path={2}; Model={3}; TimeoutSeconds={4}; MaxInputCharacters={5}; DefaultMode={6}; Temperature={7}; TopP={8}; MaxTokens={9}; DebugLogging={10}; ApiKeyUpdated={11}; ApiKeyConfigured={12}; PrivacyNoticeAcknowledged={13}.",
+                    settings.GetProviderDisplayName(),
+                    settings.BaseUrl,
                     settings.ChatCompletionsPath,
-                    settings.DefaultModel,
+                    settings.ModelName,
                     settings.TimeoutSeconds,
                     settings.MaxInputCharacters,
                     settings.DefaultMode,
@@ -125,15 +130,22 @@ public sealed class SettingsService
             AppSettings defaults = AppSettings.CreateDefaults();
             SerializeSettings(defaults);
 
-            OperationResult deleteResult = _secureStorage.DeleteSecret(ApiKeySecretName);
-            if (!deleteResult.Success)
+            OperationResult deleteOpenRouterResult = _secureStorage.DeleteSecret(OpenRouterApiKeySecretName);
+            if (!deleteOpenRouterResult.Success)
             {
-                _loggingService.LogError("Failed to remove stored API key during reset: " + deleteResult.Message);
-                return deleteResult;
+                _loggingService.LogError("Failed to remove stored OpenRouter API key during reset: " + deleteOpenRouterResult.Message);
+                return deleteOpenRouterResult;
+            }
+
+            OperationResult deleteLocalResult = _secureStorage.DeleteSecret(LocalApiKeySecretName);
+            if (!deleteLocalResult.Success)
+            {
+                _loggingService.LogError("Failed to remove stored Local API key during reset: " + deleteLocalResult.Message);
+                return deleteLocalResult;
             }
 
             _loggingService.SetDebugLoggingEnabled(false);
-            _loggingService.LogInfo("Settings reset to defaults. Stored API key cleared.");
+            _loggingService.LogInfo("Settings reset to defaults. Stored provider API keys cleared.");
             return CreateSuccess("Settings were reset to defaults.");
         }
         catch (Exception exception)
@@ -145,7 +157,18 @@ public sealed class SettingsService
 
     public OperationResult<string> GetApiKey()
     {
-        return _secureStorage.LoadSecret(ApiKeySecretName);
+        OperationResult<AppSettings> settingsResult = LoadSettings();
+        if (!settingsResult.Success || settingsResult.Data == null)
+        {
+            return CreateFailure<string>(settingsResult.Message);
+        }
+
+        return GetApiKey(settingsResult.Data);
+    }
+
+    public OperationResult<string> GetApiKey(AppSettings settings)
+    {
+        return _secureStorage.LoadSecret(GetApiKeySecretName(settings.Provider));
     }
 
     public OperationResult AcknowledgePrivacyNotice()
@@ -175,20 +198,25 @@ public sealed class SettingsService
     {
         AppSettings settings = Sanitize(candidate);
 
-        if (!apiKeyAvailable)
+        if (!Enum.IsDefined(typeof(AiProviderType), settings.Provider))
         {
-            return CreateFailure("OpenRouter API key is missing. Enter it before saving settings.");
+            return CreateFailure("Provider selection is invalid.");
         }
 
-        if (string.IsNullOrWhiteSpace(settings.OpenRouterBaseUrl))
+        if (settings.RequiresApiKey && !apiKeyAvailable)
         {
-            return CreateFailure("OpenRouter Base URL is required.");
+            return CreateFailure(settings.GetProviderDisplayName() + " API key is missing. Enter it before saving settings.");
         }
 
-        if (!Uri.TryCreate(settings.OpenRouterBaseUrl, UriKind.Absolute, out Uri? baseUri) ||
+        if (string.IsNullOrWhiteSpace(settings.BaseUrl))
+        {
+            return CreateFailure("Base URL is required.");
+        }
+
+        if (!Uri.TryCreate(settings.BaseUrl, UriKind.Absolute, out Uri? baseUri) ||
             (baseUri.Scheme != Uri.UriSchemeHttp && baseUri.Scheme != Uri.UriSchemeHttps))
         {
-            return CreateFailure("OpenRouter Base URL must be a valid http or https URL.");
+            return CreateFailure("Base URL must be a valid http or https URL.");
         }
 
         if (string.IsNullOrWhiteSpace(settings.ChatCompletionsPath))
@@ -196,9 +224,9 @@ public sealed class SettingsService
             return CreateFailure("Chat completions path is required.");
         }
 
-        if (string.IsNullOrWhiteSpace(settings.DefaultModel))
+        if (string.IsNullOrWhiteSpace(settings.ModelName))
         {
-            return CreateFailure("Default model is required.");
+            return CreateFailure("Model name is required.");
         }
 
         if (!Enum.IsDefined(typeof(AiPromptMode), settings.DefaultMode))
@@ -234,33 +262,70 @@ public sealed class SettingsService
         return CreateSuccess("Settings validation passed.");
     }
 
-    private bool HasStoredApiKey()
+    private bool HasStoredApiKey(AiProviderType provider)
     {
-        OperationResult<string> apiKeyResult = _secureStorage.LoadSecret(ApiKeySecretName);
+        OperationResult<string> apiKeyResult = _secureStorage.LoadSecret(GetApiKeySecretName(provider));
         return apiKeyResult.Success && !string.IsNullOrWhiteSpace(apiKeyResult.Data);
     }
 
     private void PopulateSecretMetadata(AppSettings settings)
     {
-        OperationResult<string> apiKeyResult = _secureStorage.LoadSecret(ApiKeySecretName);
-        if (!apiKeyResult.Success || string.IsNullOrWhiteSpace(apiKeyResult.Data))
+        PopulateSecretMetadata(settings, AiProviderType.OpenRouter);
+        PopulateSecretMetadata(settings, AiProviderType.Local);
+
+        if (settings.Provider == AiProviderType.Local)
         {
-            settings.HasStoredApiKey = false;
-            settings.MaskedApiKey = string.Empty;
+            settings.HasStoredApiKey = settings.HasLocalStoredApiKey;
+            settings.MaskedApiKey = settings.MaskedLocalApiKey;
             return;
         }
 
-        string apiKey = apiKeyResult.Data!;
-        settings.HasStoredApiKey = true;
-        settings.MaskedApiKey = MaskApiKey(apiKey);
+        settings.HasStoredApiKey = settings.HasOpenRouterStoredApiKey;
+        settings.MaskedApiKey = settings.MaskedOpenRouterApiKey;
+    }
+
+    private void PopulateSecretMetadata(AppSettings settings, AiProviderType provider)
+    {
+        OperationResult<string> apiKeyResult = _secureStorage.LoadSecret(GetApiKeySecretName(provider));
+        bool hasKey = apiKeyResult.Success && !string.IsNullOrWhiteSpace(apiKeyResult.Data);
+        string maskedKey = hasKey ? MaskApiKey(apiKeyResult.Data!) : string.Empty;
+
+        if (provider == AiProviderType.Local)
+        {
+            settings.HasLocalStoredApiKey = hasKey;
+            settings.MaskedLocalApiKey = maskedKey;
+            return;
+        }
+
+        settings.HasOpenRouterStoredApiKey = hasKey;
+        settings.MaskedOpenRouterApiKey = maskedKey;
     }
 
     private AppSettings DeserializeSettings()
     {
-        var serializer = new XmlSerializer(typeof(AppSettings));
-        using var stream = File.OpenRead(_settingsPath);
-        object? result = serializer.Deserialize(stream);
-        return result as AppSettings ?? AppSettings.CreateDefaults();
+        XDocument document = XDocument.Load(_settingsPath);
+        XElement? root = document.Root;
+        if (root == null)
+        {
+            return AppSettings.CreateDefaults();
+        }
+
+        AppSettings settings = AppSettings.CreateDefaults();
+        settings.Provider = ReadEnum(root, "Provider", settings.Provider);
+        settings.BaseUrl = ReadString(root, "BaseUrl", ReadString(root, "OpenRouterBaseUrl", settings.BaseUrl));
+        settings.ChatCompletionsPath = ReadString(root, "ChatCompletionsPath", settings.ChatCompletionsPath);
+        settings.ModelName = ReadString(root, "ModelName", ReadString(root, "DefaultModel", settings.ModelName));
+        settings.TimeoutSeconds = ReadInt(root, "TimeoutSeconds", settings.TimeoutSeconds);
+        settings.MaxInputCharacters = ReadInt(root, "MaxInputCharacters", settings.MaxInputCharacters);
+        settings.HttpReferer = ReadString(root, "HttpReferer", settings.HttpReferer);
+        settings.XTitle = ReadString(root, "XTitle", settings.XTitle);
+        settings.DefaultMode = ReadEnum(root, "DefaultMode", settings.DefaultMode);
+        settings.Temperature = ReadDouble(root, "Temperature", settings.Temperature);
+        settings.TopP = ReadDouble(root, "TopP", settings.TopP);
+        settings.MaxTokens = ReadInt(root, "MaxTokens", settings.MaxTokens);
+        settings.DebugLoggingEnabled = ReadBool(root, "DebugLoggingEnabled", settings.DebugLoggingEnabled);
+        settings.PrivacyNoticeAcknowledged = ReadBool(root, "PrivacyNoticeAcknowledged", settings.PrivacyNoticeAcknowledged);
+        return settings;
     }
 
     private void SerializeSettings(AppSettings settings)
@@ -283,10 +348,15 @@ public sealed class SettingsService
 
     private static AppSettings Sanitize(AppSettings source)
     {
-        var settings = source.Clone();
-        settings.OpenRouterBaseUrl = (settings.OpenRouterBaseUrl ?? string.Empty).Trim().TrimEnd('/');
+        AppSettings settings = source.Clone();
+        if (!Enum.IsDefined(typeof(AiProviderType), settings.Provider))
+        {
+            settings.Provider = AiProviderType.OpenRouter;
+        }
+
+        settings.BaseUrl = (settings.BaseUrl ?? string.Empty).Trim().TrimEnd('/');
         settings.ChatCompletionsPath = NormalizePath(settings.ChatCompletionsPath);
-        settings.DefaultModel = (settings.DefaultModel ?? string.Empty).Trim();
+        settings.ModelName = (settings.ModelName ?? string.Empty).Trim();
         settings.HttpReferer = (settings.HttpReferer ?? string.Empty).Trim();
         settings.XTitle = (settings.XTitle ?? string.Empty).Trim();
         settings.MaskedApiKey = (settings.MaskedApiKey ?? string.Empty).Trim();
@@ -313,6 +383,55 @@ public sealed class SettingsService
 
         int suffixLength = Math.Min(4, apiKey.Length);
         return new string('*', apiKey.Length - suffixLength) + apiKey.Substring(apiKey.Length - suffixLength, suffixLength);
+    }
+
+    private static string GetApiKeySecretName(AiProviderType provider)
+    {
+        return provider == AiProviderType.Local
+            ? LocalApiKeySecretName
+            : OpenRouterApiKeySecretName;
+    }
+
+    private static string ReadString(XElement root, string elementName, string fallback)
+    {
+        string? value = root.Element(elementName)?.Value;
+        return string.IsNullOrWhiteSpace(value) ? (fallback ?? string.Empty) : value!;
+    }
+
+    private static int ReadInt(XElement root, string elementName, int fallback)
+    {
+        string? value = root.Element(elementName)?.Value;
+        return int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedValue)
+            ? parsedValue
+            : fallback;
+    }
+
+    private static double ReadDouble(XElement root, string elementName, double fallback)
+    {
+        string? value = root.Element(elementName)?.Value;
+        return double.TryParse(value, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out double parsedValue)
+            ? parsedValue
+            : fallback;
+    }
+
+    private static bool ReadBool(XElement root, string elementName, bool fallback)
+    {
+        string? value = root.Element(elementName)?.Value;
+        return bool.TryParse(value, out bool parsedValue)
+            ? parsedValue
+            : fallback;
+    }
+
+    private static TEnum ReadEnum<TEnum>(XElement root, string elementName, TEnum fallback)
+        where TEnum : struct
+    {
+        string? value = root.Element(elementName)?.Value;
+        if (!string.IsNullOrWhiteSpace(value) && Enum.TryParse(value, true, out TEnum parsedValue))
+        {
+            return parsedValue;
+        }
+
+        return fallback;
     }
 
     private static OperationResult CreateFailure(string message)
@@ -352,6 +471,3 @@ public sealed class SettingsService
         };
     }
 }
-
-
-

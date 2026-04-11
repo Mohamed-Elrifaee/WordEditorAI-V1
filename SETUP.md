@@ -59,14 +59,32 @@ This helper:
 
 For upgrade or update validation, run the same install helper again with the new MSI. The helper removes the previous MSI package first and then installs the new one.
 
-## Configure OpenRouter After Install
+## Configure A Provider After Install
 
 1. Open Word.
 2. Confirm the `AI Writing Assistant` ribbon is visible.
 3. Open `Settings`.
-4. Enter a valid OpenRouter API key, base URL, chat path, and model.
-5. Save.
-6. Click `Test Connection`.
+4. Choose `OpenRouter` or `Local`.
+5. Enter a valid base URL, chat path, and model.
+6. Enter an API key only if the selected provider requires one.
+7. Save.
+8. Click `Test Connection`.
+
+OpenRouter example:
+
+- Provider: `OpenRouter`
+- Base URL: `https://openrouter.ai/api/v1`
+- Chat path: `/chat/completions`
+- Model: `openai/gpt-4.1-mini`
+
+Local example:
+
+- Provider: `Local`
+- Base URL: `http://127.0.0.1:1234/v1`
+- Chat path: `/chat/completions`
+- Model: `unsloth/gemma-4-E4B-it-GGUF`
+
+The local provider option requires a local OpenAI-compatible server to already be running before Word sends a request.
 
 ## Uninstall
 

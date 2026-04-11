@@ -19,6 +19,8 @@ namespace WordAiAddin
         private ResponseParserService? _responseParserService;
         private PromptBuilderService? _promptBuilderService;
         private OpenRouterClient? _openRouterClient;
+        private LocalChatCompletionProvider? _localChatCompletionProvider;
+        private ChatCompletionService? _chatCompletionService;
         private EquationService? _equationService;
         private EditApplicationService? _editApplicationService;
         private TaskPaneManagerService? _taskPaneManagerService;
@@ -33,6 +35,8 @@ namespace WordAiAddin
         internal PromptBuilderService? PromptBuilderService => _promptBuilderService;
 
         internal OpenRouterClient? OpenRouterClient => _openRouterClient;
+
+        internal ChatCompletionService? ChatCompletionService => _chatCompletionService;
 
         internal EquationService? EquationService => _equationService;
 
@@ -55,6 +59,8 @@ namespace WordAiAddin
             _responseParserService = new ResponseParserService();
             _promptBuilderService = new PromptBuilderService();
             _openRouterClient = new OpenRouterClient(loggingService, _responseParserService);
+            _localChatCompletionProvider = new LocalChatCompletionProvider(loggingService, _responseParserService);
+            _chatCompletionService = new ChatCompletionService(_openRouterClient, _localChatCompletionProvider);
             OperationResult<AppSettings> settingsLoadResult = _settingsService.LoadSettings();
             if (!settingsLoadResult.Success)
             {
@@ -62,10 +68,10 @@ namespace WordAiAddin
             }
 
             _wordDocumentService = new WordDocumentService(this.Application, loggingService);
-            _equationService = new EquationService(this.Application, loggingService, _wordDocumentService, _openRouterClient);
+            _equationService = new EquationService(this.Application, loggingService, _wordDocumentService, _chatCompletionService);
             _editApplicationService = new EditApplicationService(loggingService, _wordDocumentService, _equationService!);
-            _taskPaneManagerService = new TaskPaneManagerService(this.CustomTaskPanes, this.Application, loggingService, _settingsService, _openRouterClient, _editApplicationService, _wordDocumentService);
-            _ribbonCommandService = new RibbonCommandService(loggingService, _taskPaneManagerService, _wordDocumentService, _settingsService, _openRouterClient, _promptBuilderService, _equationService!);
+            _taskPaneManagerService = new TaskPaneManagerService(this.CustomTaskPanes, this.Application, loggingService, _settingsService, _chatCompletionService, _editApplicationService, _wordDocumentService);
+            _ribbonCommandService = new RibbonCommandService(loggingService, _taskPaneManagerService, _wordDocumentService, _settingsService, _chatCompletionService, _promptBuilderService, _equationService!);
             _taskPaneManagerService.ConfigureRequestActions(_ribbonCommandService.RetryReviewState, _ribbonCommandService.CancelActiveRequest, state => state.UsesEquationWorkflow ? _ribbonCommandService.BeginInsertAiEquationRequest() : _ribbonCommandService.BeginPromptModeRequest(state.PromptMode, state.CustomInstruction, false));
             this.Application.WindowSelectionChange += Application_WindowSelectionChange;
 
@@ -76,6 +82,7 @@ namespace WordAiAddin
             RunDocumentServiceVerificationIfRequested();
             RunSettingsVerificationIfRequested();
             RunOpenRouterVerificationIfRequested();
+            RunLocalProviderVerificationIfRequested();
             RunImproveWritingVerificationIfRequested();
             RunPromptModesVerificationIfRequested();
             RunApplyActionsVerificationIfRequested();
@@ -479,6 +486,148 @@ namespace WordAiAddin
             }
         }
 
+        private void RunLocalProviderVerificationIfRequested()
+        {
+            if (!string.Equals(Environment.GetEnvironmentVariable("WORDAI_AUTOVERIFY_LOCAL_PROVIDER"), "1", StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            RuntimeDiagnostics.Write("Local provider auto-verification requested.");
+            _loggingService?.LogInfo("Local provider auto-verification requested.");
+
+            if (_chatCompletionService == null ||
+                _loggingService == null ||
+                _wordDocumentService == null ||
+                _taskPaneManagerService == null ||
+                _promptBuilderService == null ||
+                _equationService == null)
+            {
+                WriteLocalProviderVerificationResult("Initialization", false, "Local-provider services are not available.");
+                return;
+            }
+
+            string verificationRoot = Path.Combine(
+                Path.GetTempPath(),
+                "WordAiAddin-LocalProviderVerification-" + Guid.NewGuid().ToString("N"));
+
+            Word.Document? verificationDocument = null;
+
+            try
+            {
+                Directory.CreateDirectory(verificationRoot);
+                using var server = OpenRouterVerificationServer.StartNew();
+                server.EnqueueJsonResponse(HttpStatusCode.OK, "{\"model\":\"unsloth/gemma-4-E4B-it-GGUF\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"CONNECTED\"}}]}");
+                server.EnqueueJsonResponse(HttpStatusCode.OK, "{\"model\":\"unsloth/gemma-4-E4B-it-GGUF\",\"choices\":[{\"message\":{\"content\":\"CONNECTED\"}}]}", 2500);
+                server.EnqueueJsonResponse(HttpStatusCode.OK, "{\"model\":\"unsloth/gemma-4-E4B-it-GGUF\",\"choices\":[{\"message\":{\"content\":\"This paragraph has improved clarity and structure through the local provider while preserving the original meaning.\"}}]}");
+
+                AppSettings settings = CreateLocalVerificationSettings(server.BaseUri.AbsoluteUri.TrimEnd('/'));
+                AiResult successResult = _chatCompletionService.TestConnectionAsync(settings, string.Empty, CancellationToken.None).GetAwaiter().GetResult();
+                VerifyLocalProviderResult(
+                    "Local test connection succeeded",
+                    successResult,
+                    result =>
+                        result.Success &&
+                        string.Equals(result.OutputText, "CONNECTED", StringComparison.Ordinal) &&
+                        string.Equals(result.ModelUsed, "unsloth/gemma-4-E4B-it-GGUF", StringComparison.Ordinal));
+
+                bool requestCaptured = server.CapturedRequests.Count > 0 &&
+                    string.Equals(server.CapturedRequests[0].Method, "POST", StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(server.CapturedRequests[0].RawUrl, "/chat/completions", StringComparison.Ordinal) &&
+                    string.IsNullOrWhiteSpace(server.CapturedRequests[0].AuthorizationHeader) &&
+                    server.CapturedRequests[0].Body.IndexOf("\"model\":\"unsloth/gemma-4-E4B-it-GGUF\"", StringComparison.Ordinal) >= 0 &&
+                    server.CapturedRequests[0].Body.IndexOf("\"messages\"", StringComparison.Ordinal) >= 0;
+                WriteLocalProviderVerificationResult(
+                    "Local request shape and optional auth",
+                    requestCaptured,
+                    requestCaptured ? "OpenAI-compatible request body reached the local endpoint without a bearer token." : "The expected local request shape was not captured.");
+
+                AppSettings timeoutSettings = settings.Clone();
+                timeoutSettings.TimeoutSeconds = 1;
+                AiResult timeoutResult = _chatCompletionService.TestConnectionAsync(timeoutSettings, string.Empty, CancellationToken.None).GetAwaiter().GetResult();
+                VerifyLocalProviderResult(
+                    "Local timeout handled",
+                    timeoutResult,
+                    result => !result.Success && string.Equals(result.ErrorCode, "timeout", StringComparison.Ordinal));
+
+                AppSettings unreachableSettings = settings.Clone();
+                unreachableSettings.BaseUrl = "http://127.0.0.1:1";
+                AiResult unreachableResult = _chatCompletionService.TestConnectionAsync(unreachableSettings, string.Empty, CancellationToken.None).GetAwaiter().GetResult();
+                VerifyLocalProviderResult(
+                    "Local unavailable endpoint handled",
+                    unreachableResult,
+                    result => !result.Success && string.Equals(result.ErrorCode, "network_error", StringComparison.Ordinal));
+
+                var verificationSettingsService = new SettingsService(
+                    _loggingService,
+                    new SecureStorage(Path.Combine(verificationRoot, "SecureStorage")),
+                    Path.Combine(verificationRoot, "Config"));
+                VerifySettingsResult(
+                    "Local verification settings save",
+                    verificationSettingsService.SaveSettings(settings, string.Empty, false),
+                    result => result.Success);
+
+                verificationDocument = CreateImproveWritingVerificationDocument();
+                SeedImproveWritingVerificationDocument(verificationDocument);
+                bool selected = SelectExactText(verificationDocument, "This is the original paragraph for milestone six verification. It needs better flow but must keep the same meaning.");
+                WriteLocalProviderVerificationResult(
+                    "Local Improve Writing selection",
+                    selected,
+                    selected ? "Local-provider verification text selected." : "Could not select the Local-provider verification text.");
+                if (!selected)
+                {
+                    return;
+                }
+
+                var verificationCommandService = new RibbonCommandService(
+                    _loggingService,
+                    _taskPaneManagerService,
+                    _wordDocumentService,
+                    verificationSettingsService,
+                    _chatCompletionService,
+                    _promptBuilderService,
+                    _equationService);
+
+                verificationCommandService.RunImproveWritingAsync().GetAwaiter().GetResult();
+
+                bool improveWritingCaptured = server.CapturedRequests.Count > 2 &&
+                    server.CapturedRequests[2].Body.IndexOf("Task: Improve Writing", StringComparison.Ordinal) >= 0 &&
+                    server.CapturedRequests[2].Body.IndexOf("This is the original paragraph for milestone six verification. It needs better flow but must keep the same meaning.", StringComparison.Ordinal) >= 0;
+                WriteLocalProviderVerificationResult(
+                    "Local Improve Writing prompt routing",
+                    improveWritingCaptured,
+                    improveWritingCaptured ? "Improve Writing prompt and selected source text reached the local endpoint." : "The Local Improve Writing request body did not contain the expected prompt and source text.");
+
+                VerifyReviewState(
+                    "Local Improve Writing review-pane update",
+                    state =>
+                        state.SourcePreview.IndexOf("This is the original paragraph for milestone six verification.", StringComparison.Ordinal) >= 0 &&
+                        state.GeneratedPreview.IndexOf("local provider", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                        string.Equals(state.ActionName, "Improve Writing", StringComparison.Ordinal));
+            }
+            catch (Exception exception)
+            {
+                WriteLocalProviderVerificationResult("Local provider auto-verification", false, exception.Message);
+                _loggingService.LogError("Local provider auto-verification failed.", exception);
+            }
+            finally
+            {
+                try
+                {
+                    if (Directory.Exists(verificationRoot))
+                    {
+                        Directory.Delete(verificationRoot, true);
+                    }
+                }
+                catch (Exception cleanupException)
+                {
+                    _loggingService.LogError("Failed to clean up Local provider verification files.", cleanupException);
+                }
+
+                CloseVerificationDocument(verificationDocument);
+            }
+        }
+
         private void RunImproveWritingVerificationIfRequested()
         {
             if (!string.Equals(Environment.GetEnvironmentVariable("WORDAI_AUTOVERIFY_IMPROVE_WRITING"), "1", StringComparison.Ordinal))
@@ -540,7 +689,7 @@ namespace WordAiAddin
                     _taskPaneManagerService,
                     _wordDocumentService,
                     verificationSettingsService,
-                    _openRouterClient,
+                    _chatCompletionService!,
                     _promptBuilderService,
                     _equationService!);
 
@@ -665,7 +814,7 @@ namespace WordAiAddin
                     _taskPaneManagerService,
                     _wordDocumentService,
                     verificationSettingsService,
-                    _openRouterClient,
+                    _chatCompletionService!,
                     _promptBuilderService,
                     _equationService!);
 
@@ -949,7 +1098,7 @@ namespace WordAiAddin
                     _taskPaneManagerService,
                     _wordDocumentService,
                     verificationSettingsService,
-                    _openRouterClient,
+                    _chatCompletionService!,
                     _promptBuilderService,
                     _equationService!);
                 _taskPaneManagerService.ConfigureRequestActions(verificationCommandService.RetryReviewState, verificationCommandService.CancelActiveRequest, state => verificationCommandService.BeginPromptModeRequest(state.PromptMode, state.CustomInstruction, false));
@@ -1525,6 +1674,21 @@ namespace WordAiAddin
             return settings;
         }
 
+        private static AppSettings CreateLocalVerificationSettings(string baseUrl)
+        {
+            var settings = AppSettings.CreateDefaults();
+            settings.Provider = AiProviderType.Local;
+            settings.BaseUrl = baseUrl;
+            settings.ChatCompletionsPath = "/chat/completions";
+            settings.ModelName = "unsloth/gemma-4-E4B-it-GGUF";
+            settings.TimeoutSeconds = 2;
+            settings.MaxInputCharacters = 12000;
+            settings.Temperature = 0.2D;
+            settings.TopP = 1.0D;
+            settings.MaxTokens = 128;
+            return settings;
+        }
+
         private static AppSettings CreateImproveWritingVerificationSettings(string baseUrl)
         {
             var settings = AppSettings.CreateDefaults();
@@ -1707,6 +1871,15 @@ namespace WordAiAddin
             WriteOpenRouterVerificationResult(testName, passed, detail);
         }
 
+        private void VerifyLocalProviderResult(string testName, AiResult result, Func<AiResult, bool> predicate)
+        {
+            bool passed = predicate(result);
+            string detail = passed
+                ? (result.Success ? "Request succeeded." : result.ErrorMessage)
+                : (result.Success ? "Unexpected success." : result.ErrorMessage);
+            WriteLocalProviderVerificationResult(testName, passed, detail);
+        }
+
         private void VerifyReviewState(string testName, Func<ReviewSessionState, bool> predicate)
         {
             if (_taskPaneManagerService == null)
@@ -1848,6 +2021,20 @@ namespace WordAiAddin
         {
             string status = passed ? "PASS" : "FAIL";
             string message = "Milestone 5 verification " + status + ": " + testName + ". " + detail;
+            RuntimeDiagnostics.Write(message);
+            if (passed)
+            {
+                _loggingService?.LogInfo(message);
+                return;
+            }
+
+            _loggingService?.LogError(message);
+        }
+
+        private void WriteLocalProviderVerificationResult(string testName, bool passed, string detail)
+        {
+            string status = passed ? "PASS" : "FAIL";
+            string message = "Local provider verification " + status + ": " + testName + ". " + detail;
             RuntimeDiagnostics.Write(message);
             if (passed)
             {
@@ -2038,9 +2225,9 @@ namespace WordAiAddin
                     _taskPaneManagerService,
                     _wordDocumentService,
                     verificationSettingsService,
-                    _openRouterClient,
+                    _chatCompletionService!,
                     _promptBuilderService,
-                    _equationService);
+                    _equationService!);
 
                 OperationResult startEquationRequestResult = verificationCommandService.BeginInsertAiEquationRequest();
                 if (!startEquationRequestResult.Success)

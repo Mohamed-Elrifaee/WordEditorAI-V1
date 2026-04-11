@@ -20,7 +20,7 @@ public sealed class TaskPaneManagerService
     private readonly Word.Application _application;
     private readonly LoggingService _loggingService;
     private readonly SettingsService _settingsService;
-    private readonly OpenRouterClient _openRouterClient;
+    private readonly ChatCompletionService _chatCompletionService;
     private readonly EditApplicationService _editApplicationService;
     private readonly WordDocumentService _wordDocumentService;
     private readonly Control _uiInvoker;
@@ -35,7 +35,7 @@ public sealed class TaskPaneManagerService
         Word.Application application,
         LoggingService loggingService,
         SettingsService settingsService,
-        OpenRouterClient openRouterClient,
+        ChatCompletionService chatCompletionService,
         EditApplicationService editApplicationService,
         WordDocumentService wordDocumentService)
     {
@@ -43,7 +43,7 @@ public sealed class TaskPaneManagerService
         _application = application;
         _loggingService = loggingService;
         _settingsService = settingsService;
-        _openRouterClient = openRouterClient;
+        _chatCompletionService = chatCompletionService;
         _editApplicationService = editApplicationService;
         _wordDocumentService = wordDocumentService;
         _uiInvoker = new Control();
@@ -642,14 +642,16 @@ public sealed class TaskPaneManagerService
         }
         else
         {
-            OperationResult<string> apiKeyResult = _settingsService.GetApiKey();
-            if (!apiKeyResult.Success || string.IsNullOrWhiteSpace(apiKeyResult.Data))
+            OperationResult<string> apiKeyResult = _settingsService.GetApiKey(settings);
+            if (settings.RequiresApiKey && (!apiKeyResult.Success || string.IsNullOrWhiteSpace(apiKeyResult.Data)))
             {
-                control.SetStatus("OpenRouter API key is missing. Enter it before testing the connection.", true);
+                control.SetStatus(settings.GetProviderDisplayName() + " API key is missing. Enter it before testing the connection.", true);
                 return;
             }
 
-            apiKey = apiKeyResult.Data!;
+            apiKey = apiKeyResult.Success && !string.IsNullOrWhiteSpace(apiKeyResult.Data)
+                ? apiKeyResult.Data!
+                : string.Empty;
         }
 
         OperationResult validationResult = _settingsService.Validate(settings, !string.IsNullOrWhiteSpace(apiKey));
@@ -659,14 +661,14 @@ public sealed class TaskPaneManagerService
             return;
         }
 
-        control.SetBusyState(true, "Testing connection with OpenRouter...");
+        control.SetBusyState(true, "Testing connection with " + settings.GetProviderDisplayName() + "...");
         try
         {
-            AiResult result = await _openRouterClient.TestConnectionAsync(settings, apiKey, CancellationToken.None);
+            AiResult result = await _chatCompletionService.TestConnectionAsync(settings, apiKey, CancellationToken.None);
             if (result.Success)
             {
-                string modelUsed = string.IsNullOrWhiteSpace(result.ModelUsed) ? settings.DefaultModel : result.ModelUsed;
-                control.SetStatus("Connection succeeded. Model: " + modelUsed + ".");
+                string modelUsed = string.IsNullOrWhiteSpace(result.ModelUsed) ? settings.ModelName : result.ModelUsed;
+                control.SetStatus("Connection to " + settings.GetProviderDisplayName() + " succeeded. Model: " + modelUsed + ".");
                 return;
             }
 

@@ -16,7 +16,7 @@ Instead:
 
 ## Data Handling Notes
 
-- The add-in can send selected Word document content to the configured AI provider through OpenRouter.
+- The add-in can send selected Word document content to the configured AI provider, either through OpenRouter or through a local OpenAI-compatible server.
 - API keys are stored locally with DPAPI-backed protection.
 - Logs avoid full document text by default.
 - Debug previews are disabled by default. If enabled locally for troubleshooting, session logs may contain truncated document text, prompts, and AI responses.
