@@ -75,14 +75,14 @@ OpenRouter example:
 - Provider: `OpenRouter`
 - Base URL: `https://openrouter.ai/api/v1`
 - Chat path: `/chat/completions`
-- Model: `openai/gpt-4.1-mini`
+- Model: `openai/gpt-4.1-mini` or `qwen/qwen3-235b-a22b-2507` or `google/gemma-4-26b-a4b-it`
 
 Local example:
 
 - Provider: `Local`
-- Base URL: `http://127.0.0.1:1234/v1`
+- Base URL: `http://127.0.0.1:1234/v1` or `http://127.0.0.1:8080/v1`
 - Chat path: `/chat/completions`
-- Model: `unsloth/gemma-4-E4B-it-GGUF`
+- Model: `unsloth/gemma-4-E4B-it-GGUF` or `gemma-4-E4B-it-IQ4_XS.gguf` (it does not mattar)
 
 The local provider option requires a local OpenAI-compatible server to already be running before Word sends a request.
 
