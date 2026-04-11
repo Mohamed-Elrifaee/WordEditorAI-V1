@@ -6,6 +6,9 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$defaultMsiPath = Join-Path $PSScriptRoot '..\artifacts\installer\WordAiAddin-1.0.0.msi'
+$installerArtifactsRoot = Join-Path $repoRoot 'artifacts\installer'
 $vstoInstallerPath = 'C:\Program Files\Common Files\Microsoft Shared\VSTO\10.0\VSTOInstaller.exe'
 $installRoot = Join-Path $env:LOCALAPPDATA 'Programs\WordAiAddin'
 $installedManifestPath = Join-Path $installRoot 'WordAiAddin.vsto'
@@ -104,9 +107,27 @@ function Invoke-VstoUninstall {
     Remove-Item -Path $wordAddinRegistryPath -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-if (-not (Test-Path $MsiPath)) {
-    throw "MSI package '$MsiPath' was not found."
+function Resolve-MsiPackagePath {
+    param([string]$RequestedPath)
+
+    if (Test-Path $RequestedPath) {
+        return (Resolve-Path $RequestedPath).Path
+    }
+
+    if ($RequestedPath -eq $defaultMsiPath -and (Test-Path $installerArtifactsRoot)) {
+        $discoveredPackage = Get-ChildItem -Path $installerArtifactsRoot -Filter 'WordAiAddin-*.msi' -File -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTimeUtc -Descending |
+            Select-Object -First 1
+        if ($null -ne $discoveredPackage) {
+            return $discoveredPackage.FullName
+        }
+    }
+
+    $buildCommand = 'powershell.exe -ExecutionPolicy Bypass -File .\installer\Build-WordAiAddinMsi.ps1 -Configuration Release'
+    throw ("MSI package '{0}' was not found. Build it first with:{1}{1}  {2}" -f $RequestedPath, [Environment]::NewLine, $buildCommand)
 }
+
+$MsiPath = Resolve-MsiPackagePath -RequestedPath $MsiPath
 
 Ensure-WordClosed
 
@@ -158,7 +179,7 @@ if (-not (Test-Path $wordAddinRegistryPath)) {
 }
 
 Set-ItemProperty -Path $wordAddinRegistryPath -Name FriendlyName -Value 'AI Writing Assistant'
-Set-ItemProperty -Path $wordAddinRegistryPath -Name Description -Value 'AI-assisted editing add-in for Microsoft Word via OpenRouter.'
+Set-ItemProperty -Path $wordAddinRegistryPath -Name Description -Value 'AI-assisted editing add-in for Microsoft Word via OpenRouter or local OpenAI-compatible providers.'
 Set-ItemProperty -Path $wordAddinRegistryPath -Name LoadBehavior -Value 3 -Type DWord
 
 Write-Host 'WordAiAddin MSI installation completed successfully.'

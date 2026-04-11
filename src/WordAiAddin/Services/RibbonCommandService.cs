@@ -15,7 +15,7 @@ public sealed class RibbonCommandService
     private readonly TaskPaneManagerService _taskPaneManagerService;
     private readonly WordDocumentService _wordDocumentService;
     private readonly SettingsService _settingsService;
-    private readonly OpenRouterClient _openRouterClient;
+    private readonly ChatCompletionService _chatCompletionService;
     private readonly PromptBuilderService _promptBuilderService;
     private readonly EquationService _equationService;
     private readonly object _requestSyncRoot = new object();
@@ -27,7 +27,7 @@ public sealed class RibbonCommandService
         TaskPaneManagerService taskPaneManagerService,
         WordDocumentService wordDocumentService,
         SettingsService settingsService,
-        OpenRouterClient openRouterClient,
+        ChatCompletionService chatCompletionService,
         PromptBuilderService promptBuilderService,
         EquationService equationService)
     {
@@ -35,7 +35,7 @@ public sealed class RibbonCommandService
         _taskPaneManagerService = taskPaneManagerService;
         _wordDocumentService = wordDocumentService;
         _settingsService = settingsService;
-        _openRouterClient = openRouterClient;
+        _chatCompletionService = chatCompletionService;
         _promptBuilderService = promptBuilderService;
         _equationService = equationService;
     }
@@ -307,7 +307,7 @@ public sealed class RibbonCommandService
                 _loggingService.LogError(requestContext.ActionName + " could not show the pending review pane: " + pendingPaneResult.Message);
             }
 
-            AiResult aiResult = await _openRouterClient.SendChatCompletionAsync(
+            AiResult aiResult = await _chatCompletionService.SendChatCompletionAsync(
                 requestContext.Settings,
                 requestContext.ApiKey,
                 requestContext.Prompt.SystemPrompt,
@@ -462,7 +462,7 @@ public sealed class RibbonCommandService
         }
 
         AppSettings settings = settingsResult.Data;
-        OperationResult<string> apiKeyResult = _settingsService.GetApiKey();
+        OperationResult<string> apiKeyResult = _settingsService.GetApiKey(settings);
         bool apiKeyAvailable = apiKeyResult.Success && !string.IsNullOrWhiteSpace(apiKeyResult.Data);
         OperationResult validationResult = _settingsService.Validate(settings, apiKeyAvailable);
         if (!validationResult.Success)
@@ -537,7 +537,7 @@ public sealed class RibbonCommandService
         }
 
         AppSettings settings = settingsResult.Data;
-        OperationResult<string> apiKeyResult = _settingsService.GetApiKey();
+        OperationResult<string> apiKeyResult = _settingsService.GetApiKey(settings);
         bool apiKeyAvailable = apiKeyResult.Success && !string.IsNullOrWhiteSpace(apiKeyResult.Data);
         OperationResult validationResult = _settingsService.Validate(settings, apiKeyAvailable);
         if (!validationResult.Success)
@@ -585,7 +585,7 @@ public sealed class RibbonCommandService
         }
 
         AppSettings settings = settingsResult.Data;
-        OperationResult<string> apiKeyResult = _settingsService.GetApiKey();
+        OperationResult<string> apiKeyResult = _settingsService.GetApiKey(settings);
         bool apiKeyAvailable = apiKeyResult.Success && !string.IsNullOrWhiteSpace(apiKeyResult.Data);
         OperationResult validationResult = _settingsService.Validate(settings, apiKeyAvailable);
         if (!validationResult.Success)
@@ -712,7 +712,7 @@ public sealed class RibbonCommandService
         }
 
         DialogResult result = MessageBox.Show(
-            "The selected text for this request will be sent to your configured OpenRouter model through OpenRouter. Continue?",
+            BuildPrivacyNoticeMessage(settings),
             DialogTitle,
             MessageBoxButtons.YesNo,
             MessageBoxIcon.Information);
@@ -800,7 +800,7 @@ public sealed class RibbonCommandService
     private static ReviewSessionState CreatePendingReviewState(RequestExecutionContext requestContext)
     {
         string statusMessage = requestContext.LargeInputWarning
-            ? "Preparing a large request. Sending the selected text to OpenRouter now; the response may take longer than usual."
+            ? "Preparing a large request. Sending the selected text to the configured provider now; the response may take longer than usual."
             : "Preparing the request and waiting for the model response...";
 
         return new ReviewSessionState
@@ -1034,6 +1034,13 @@ public sealed class RibbonCommandService
         }
 
         return result.ErrorMessage;
+    }
+
+    private static string BuildPrivacyNoticeMessage(AppSettings settings)
+    {
+        return settings.Provider == AiProviderType.Local
+            ? "The selected text for this request will be sent to your configured Local model through the local OpenAI-compatible server. Continue?"
+            : "The selected text for this request will be sent to your configured OpenRouter model through OpenRouter. Continue?";
     }
 
     private static void ShowRequestStartResult(OperationResult result)

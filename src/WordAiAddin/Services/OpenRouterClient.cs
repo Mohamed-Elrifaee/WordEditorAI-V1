@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
-using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
@@ -14,7 +13,7 @@ using WordAiAddin.Models;
 
 namespace WordAiAddin.Services;
 
-public sealed class OpenRouterClient
+public sealed class OpenRouterClient : IChatCompletionProvider
 {
     private const string TestSystemPrompt = "You are validating connectivity for a Microsoft Word add-in. Reply with the single word CONNECTED.";
     private const string TestUserPrompt = "Reply with CONNECTED only.";
@@ -27,6 +26,8 @@ public sealed class OpenRouterClient
         _loggingService = loggingService;
         _responseParserService = responseParserService;
     }
+
+    public AiProviderType ProviderType => AiProviderType.OpenRouter;
 
     public Task<AiResult> TestConnectionAsync(AppSettings settings, string apiKey, CancellationToken cancellationToken)
     {
@@ -55,7 +56,7 @@ public sealed class OpenRouterClient
                 CultureInfo.InvariantCulture,
                 "OpenRouter transport starting. Endpoint={0}; Model={1}; TimeoutSeconds={2}; PayloadCharacters={3}.",
                 requestUri,
-                settings.DefaultModel,
+                settings.ModelName,
                 settings.TimeoutSeconds,
                 requestJson.Length));
         _loggingService.LogDebug("OpenRouter request body preview: " + _loggingService.CreatePreview(requestJson));
@@ -82,7 +83,7 @@ public sealed class OpenRouterClient
 
             if (response.IsSuccessStatusCode)
             {
-                AiResult parsedSuccess = _responseParserService.ParseSuccessResponse(rawResponse, settings.DefaultModel);
+                AiResult parsedSuccess = _responseParserService.ParseSuccessResponse(rawResponse, settings.ModelName);
                 parsedSuccess.StatusCode = response.StatusCode;
                 duration.Stop();
                 if (parsedSuccess.Success)
@@ -108,7 +109,7 @@ public sealed class OpenRouterClient
                 return parsedSuccess;
             }
 
-            AiResult parsedFailure = _responseParserService.ParseErrorResponse(response.StatusCode, rawResponse, settings.DefaultModel);
+            AiResult parsedFailure = _responseParserService.ParseErrorResponse(response.StatusCode, rawResponse, settings.ModelName);
             duration.Stop();
             _loggingService.LogError(
                 string.Format(
@@ -135,7 +136,7 @@ public sealed class OpenRouterClient
                 Success = false,
                 ErrorCode = "timeout",
                 ErrorMessage = message,
-                ModelUsed = settings.DefaultModel,
+                ModelUsed = settings.ModelName,
             };
         }
         catch (OperationCanceledException)
@@ -150,7 +151,7 @@ public sealed class OpenRouterClient
                 Success = false,
                 ErrorCode = "cancelled",
                 ErrorMessage = "The request was cancelled.",
-                ModelUsed = settings.DefaultModel,
+                ModelUsed = settings.ModelName,
             };
         }
         catch (HttpRequestException exception)
@@ -166,7 +167,7 @@ public sealed class OpenRouterClient
                 Success = false,
                 ErrorCode = DetectNetworkErrorCode(exception),
                 ErrorMessage = BuildNetworkErrorMessage(exception),
-                ModelUsed = settings.DefaultModel,
+                ModelUsed = settings.ModelName,
             };
         }
         catch (Exception exception)
@@ -182,14 +183,14 @@ public sealed class OpenRouterClient
                 Success = false,
                 ErrorCode = "unexpected_error",
                 ErrorMessage = "The OpenRouter request failed unexpectedly. See the local logs for details.",
-                ModelUsed = settings.DefaultModel,
+                ModelUsed = settings.ModelName,
             };
         }
     }
 
-    private Uri BuildRequestUri(AppSettings settings)
+    private static Uri BuildRequestUri(AppSettings settings)
     {
-        var baseUri = new Uri(settings.OpenRouterBaseUrl.TrimEnd('/') + "/", UriKind.Absolute);
+        Uri baseUri = new Uri(settings.BaseUrl.TrimEnd('/') + "/", UriKind.Absolute);
         string relativePath = settings.ChatCompletionsPath.TrimStart('/');
         return new Uri(baseUri, relativePath);
     }
@@ -198,7 +199,7 @@ public sealed class OpenRouterClient
     {
         var payload = new Dictionary<string, object>
         {
-            ["model"] = settings.DefaultModel,
+            ["model"] = settings.ModelName,
             ["messages"] = new object[]
             {
                 new Dictionary<string, object>

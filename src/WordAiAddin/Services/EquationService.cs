@@ -33,18 +33,18 @@ public sealed class EquationService
     private readonly Word.Application _application;
     private readonly LoggingService _loggingService;
     private readonly WordDocumentService _wordDocumentService;
-    private readonly OpenRouterClient _openRouterClient;
+    private readonly ChatCompletionService _chatCompletionService;
 
     public EquationService(
         Word.Application application,
         LoggingService loggingService,
         WordDocumentService wordDocumentService,
-        OpenRouterClient openRouterClient)
+        ChatCompletionService chatCompletionService)
     {
         _application = application;
         _loggingService = loggingService;
         _wordDocumentService = wordDocumentService;
-        _openRouterClient = openRouterClient;
+        _chatCompletionService = chatCompletionService;
     }
 
     public string BuildEquationUserPrompt(string sourceText)
@@ -68,7 +68,7 @@ public sealed class EquationService
         string sourceText,
         CancellationToken cancellationToken)
     {
-        AiResult aiResult = await _openRouterClient.SendChatCompletionAsync(
+        AiResult aiResult = await _chatCompletionService.SendChatCompletionAsync(
             settings,
             apiKey,
             EquationSystemPrompt,

@@ -61,7 +61,7 @@ public sealed class ReviewPaneControl : UserControl
             Dock = DockStyle.Fill,
             AutoSize = true,
             MaximumSize = new Size(420, 0),
-            Text = "Only the selected text for the current request is sent to your configured OpenRouter model. Review the result before applying changes.",
+            Text = "Only the selected text for the current request is sent to your configured AI provider. Review the result before applying changes.",
             Margin = new Padding(0),
         };
         privacyPanel.Controls.Add(_privacyNoticeLabel);
@@ -197,7 +197,7 @@ public sealed class ReviewPaneControl : UserControl
         LoadState(new ReviewSessionState
         {
             ActionName = "Review Result",
-            ModelName = "Pending OpenRouter integration",
+            ModelName = "No provider request yet",
             SourcePreview = "Select text in Word to preview it here before running Improve Writing.",
             GeneratedPreview = "Generated AI output will appear here after you run an AI command.",
             StatusMessage = "Pane ready. Select text in Word or run an AI command from the ribbon.",

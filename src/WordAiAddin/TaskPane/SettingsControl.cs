@@ -8,15 +8,23 @@ namespace WordAiAddin.TaskPane;
 
 public sealed class SettingsControl : UserControl
 {
+    private AppSettings _loadedSettings = AppSettings.CreateDefaults();
     private readonly Label _storedApiKeyValueLabel;
+    private readonly Label _storedApiKeyHelpLabel;
     private readonly TextBox _newApiKeyTextBox;
+    private readonly Label _newApiKeyHelpLabel;
+    private readonly ComboBox _providerComboBox;
     private readonly TextBox _baseUrlTextBox;
     private readonly TextBox _pathTextBox;
     private readonly TextBox _modelTextBox;
     private readonly TextBox _timeoutTextBox;
     private readonly TextBox _maxInputCharactersTextBox;
+    private readonly Label _httpRefererLabel;
     private readonly TextBox _httpRefererTextBox;
+    private readonly Label _httpRefererHelpLabel;
+    private readonly Label _xTitleLabel;
     private readonly TextBox _xTitleTextBox;
+    private readonly Label _xTitleHelpLabel;
     private readonly ComboBox _defaultModeComboBox;
     private readonly TextBox _temperatureTextBox;
     private readonly TextBox _topPTextBox;
@@ -30,9 +38,9 @@ public sealed class SettingsControl : UserControl
 
     public SettingsControl()
     {
-        this.Dock = DockStyle.Fill;
-        this.Padding = new Padding(8);
-        this.BackColor = SystemColors.Window;
+        Dock = DockStyle.Fill;
+        Padding = new Padding(8);
+        BackColor = SystemColors.Window;
 
         var rootLayout = new TableLayoutPanel
         {
@@ -63,15 +71,30 @@ public sealed class SettingsControl : UserControl
         formLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
 
         _storedApiKeyValueLabel = CreateValueLabel();
+        _storedApiKeyHelpLabel = CreateHelpLabel();
         _newApiKeyTextBox = CreateTextBox();
         _newApiKeyTextBox.UseSystemPasswordChar = true;
+        _newApiKeyHelpLabel = CreateHelpLabel();
+        _providerComboBox = new ComboBox
+        {
+            Dock = DockStyle.Top,
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            Margin = new Padding(0, 0, 0, 8),
+        };
+        _providerComboBox.Items.AddRange(Enum.GetNames(typeof(AiProviderType)));
+        _providerComboBox.SelectedIndexChanged += HandleProviderSelectionChanged;
+
         _baseUrlTextBox = CreateTextBox();
         _pathTextBox = CreateTextBox();
         _modelTextBox = CreateTextBox();
         _timeoutTextBox = CreateTextBox();
         _maxInputCharactersTextBox = CreateTextBox();
+        _httpRefererLabel = CreateFieldLabel("HTTP-Referer");
         _httpRefererTextBox = CreateTextBox();
+        _httpRefererHelpLabel = CreateHelpLabel();
+        _xTitleLabel = CreateFieldLabel("X-Title");
         _xTitleTextBox = CreateTextBox();
+        _xTitleHelpLabel = CreateHelpLabel();
         _temperatureTextBox = CreateTextBox();
         _topPTextBox = CreateTextBox();
         _maxTokensTextBox = CreateTextBox();
@@ -90,26 +113,27 @@ public sealed class SettingsControl : UserControl
             Margin = new Padding(0, 0, 0, 8),
         };
 
-        AddRow(formLayout, 0, "Stored API Key", WrapWithHelpText(_storedApiKeyValueLabel, "The API key is stored separately using Windows user-scoped protection."));
-        AddRow(formLayout, 1, "New API Key", WrapWithHelpText(_newApiKeyTextBox, "Leave blank to keep the existing stored key. Enter a new value to replace it."));
-        AddRow(formLayout, 2, "Base URL", _baseUrlTextBox);
-        AddRow(formLayout, 3, "Chat Path", _pathTextBox);
-        AddRow(formLayout, 4, "Default Model", _modelTextBox);
-        AddRow(formLayout, 5, "Timeout Seconds", _timeoutTextBox);
-        AddRow(formLayout, 6, "Max Input Chars", _maxInputCharactersTextBox);
-        AddRow(formLayout, 7, "HTTP-Referer", _httpRefererTextBox);
-        AddRow(formLayout, 8, "X-Title", _xTitleTextBox);
-        AddRow(formLayout, 9, "Default Mode", _defaultModeComboBox);
-        AddRow(formLayout, 10, "Temperature", _temperatureTextBox);
-        AddRow(formLayout, 11, "Top P", _topPTextBox);
-        AddRow(formLayout, 12, "Max Tokens", WrapWithHelpText(_maxTokensTextBox, "Use 0 to leave max tokens unspecified."));
+        AddRow(formLayout, 0, "Provider", WrapWithHelpText(_providerComboBox, CreateHelpLabel("Choose OpenRouter or Local. Local expects an already running OpenAI-compatible server.")));
+        AddRow(formLayout, 1, "Stored API Key", WrapWithHelpText(_storedApiKeyValueLabel, _storedApiKeyHelpLabel));
+        AddRow(formLayout, 2, "New API Key", WrapWithHelpText(_newApiKeyTextBox, _newApiKeyHelpLabel));
+        AddRow(formLayout, 3, "Base URL", WrapWithHelpText(_baseUrlTextBox, CreateHelpLabel("Examples: https://openrouter.ai/api/v1 or http://127.0.0.1:1234/v1")));
+        AddRow(formLayout, 4, "Chat Path", WrapWithHelpText(_pathTextBox, CreateHelpLabel("Usually /chat/completions for both OpenRouter and Local OpenAI-compatible servers.")));
+        AddRow(formLayout, 5, "Model Name", WrapWithHelpText(_modelTextBox, CreateHelpLabel("Examples: openai/gpt-4.1-mini or unsloth/gemma-4-E4B-it-GGUF")));
+        AddRow(formLayout, 6, "Timeout Seconds", _timeoutTextBox);
+        AddRow(formLayout, 7, "Max Input Chars", _maxInputCharactersTextBox);
+        AddRow(formLayout, 8, _httpRefererLabel, WrapWithHelpText(_httpRefererTextBox, _httpRefererHelpLabel));
+        AddRow(formLayout, 9, _xTitleLabel, WrapWithHelpText(_xTitleTextBox, _xTitleHelpLabel));
+        AddRow(formLayout, 10, "Default Mode", _defaultModeComboBox);
+        AddRow(formLayout, 11, "Temperature", _temperatureTextBox);
+        AddRow(formLayout, 12, "Top P", _topPTextBox);
+        AddRow(formLayout, 13, "Max Tokens", WrapWithHelpText(_maxTokensTextBox, CreateHelpLabel("Use 0 to leave max tokens unspecified.")));
         AddRow(
             formLayout,
-            13,
+            14,
             "Debug Logging",
             WrapWithHelpText(
                 _debugLoggingCheckBox,
-                "Disabled by default. When enabled for local troubleshooting, logs may include truncated document text, prompts, and AI responses."));
+                CreateHelpLabel("Disabled by default. When enabled for local troubleshooting, logs may include truncated document text, prompts, and AI responses.")));
 
         scrollPanel.Controls.Add(formLayout);
 
@@ -188,9 +212,10 @@ public sealed class SettingsControl : UserControl
     {
         return new AppSettings
         {
-            OpenRouterBaseUrl = _baseUrlTextBox.Text,
+            Provider = ParseProvider(),
+            BaseUrl = _baseUrlTextBox.Text,
             ChatCompletionsPath = _pathTextBox.Text,
-            DefaultModel = _modelTextBox.Text,
+            ModelName = _modelTextBox.Text,
             TimeoutSeconds = ParseInteger(_timeoutTextBox.Text),
             MaxInputCharacters = ParseInteger(_maxInputCharactersTextBox.Text),
             HttpReferer = _httpRefererTextBox.Text,
@@ -217,14 +242,12 @@ public sealed class SettingsControl : UserControl
 
     public void LoadSettings(AppSettings settings)
     {
-        _storedApiKeyValueLabel.Text = settings.HasStoredApiKey
-            ? settings.MaskedApiKey
-            : "Not configured";
-        _storedApiKeyValueLabel.Tag = settings.HasStoredApiKey;
+        _loadedSettings = settings.Clone();
+        _providerComboBox.SelectedItem = settings.Provider.ToString();
         _newApiKeyTextBox.Text = string.Empty;
-        _baseUrlTextBox.Text = settings.OpenRouterBaseUrl;
+        _baseUrlTextBox.Text = settings.BaseUrl;
         _pathTextBox.Text = settings.ChatCompletionsPath;
-        _modelTextBox.Text = settings.DefaultModel;
+        _modelTextBox.Text = settings.ModelName;
         _timeoutTextBox.Text = settings.TimeoutSeconds.ToString(CultureInfo.InvariantCulture);
         _maxInputCharactersTextBox.Text = settings.MaxInputCharacters.ToString(CultureInfo.InvariantCulture);
         _httpRefererTextBox.Text = settings.HttpReferer;
@@ -234,11 +257,12 @@ public sealed class SettingsControl : UserControl
         _topPTextBox.Text = settings.TopP.ToString("0.###", CultureInfo.InvariantCulture);
         _maxTokensTextBox.Text = settings.MaxTokens.ToString(CultureInfo.InvariantCulture);
         _debugLoggingCheckBox.Checked = settings.DebugLoggingEnabled;
+        UpdateProviderFieldState(settings.Provider);
     }
 
     public void FocusPrimaryField()
     {
-        _modelTextBox.Focus();
+        _providerComboBox.Focus();
     }
 
     public void SetBusyState(bool isBusy, string? status = null)
@@ -280,12 +304,64 @@ public sealed class SettingsControl : UserControl
         ResetRequested?.Invoke(this, EventArgs.Empty);
     }
 
+    private void HandleProviderSelectionChanged(object? sender, EventArgs e)
+    {
+        UpdateProviderFieldState(ParseProvider());
+    }
+
+    private void UpdateProviderFieldState(AiProviderType provider)
+    {
+        ApplyStoredApiKeyDisplay(provider);
+        bool usingOpenRouter = provider == AiProviderType.OpenRouter;
+        _storedApiKeyHelpLabel.Text = usingOpenRouter
+            ? "The OpenRouter API key is stored separately using Windows user-scoped protection."
+            : "The Local provider API key is optional and stored separately using Windows user-scoped protection.";
+        _newApiKeyHelpLabel.Text = usingOpenRouter
+            ? "Leave blank to keep the existing stored OpenRouter key. Enter a new value to replace it."
+            : "Leave blank to keep the existing stored Local key. Enter a new value only if your local server requires bearer authentication.";
+        _httpRefererLabel.Enabled = usingOpenRouter;
+        _httpRefererTextBox.Enabled = usingOpenRouter;
+        _httpRefererHelpLabel.Enabled = usingOpenRouter;
+        _httpRefererHelpLabel.Text = usingOpenRouter
+            ? "Optional OpenRouter application-identification header."
+            : "Used only for OpenRouter. This field is ignored in Local mode.";
+        _xTitleLabel.Enabled = usingOpenRouter;
+        _xTitleTextBox.Enabled = usingOpenRouter;
+        _xTitleHelpLabel.Enabled = usingOpenRouter;
+        _xTitleHelpLabel.Text = usingOpenRouter
+            ? "Optional OpenRouter application-identification header."
+            : "Used only for OpenRouter. This field is ignored in Local mode.";
+    }
+
+    private void ApplyStoredApiKeyDisplay(AiProviderType provider)
+    {
+        bool hasStoredApiKey = provider == AiProviderType.Local
+            ? _loadedSettings.HasLocalStoredApiKey
+            : _loadedSettings.HasOpenRouterStoredApiKey;
+        string maskedApiKey = provider == AiProviderType.Local
+            ? _loadedSettings.MaskedLocalApiKey
+            : _loadedSettings.MaskedOpenRouterApiKey;
+
+        _storedApiKeyValueLabel.Text = hasStoredApiKey
+            ? maskedApiKey
+            : "Not configured";
+        _storedApiKeyValueLabel.Tag = hasStoredApiKey;
+    }
+
     private AiPromptMode ParsePromptMode()
     {
         string value = _defaultModeComboBox.SelectedItem as string ?? AiPromptMode.ImproveWriting.ToString();
         return Enum.TryParse(value, out AiPromptMode mode)
             ? mode
             : AiPromptMode.ImproveWriting;
+    }
+
+    private AiProviderType ParseProvider()
+    {
+        string value = _providerComboBox.SelectedItem as string ?? AiProviderType.OpenRouter.ToString();
+        return Enum.TryParse(value, out AiProviderType provider)
+            ? provider
+            : AiProviderType.OpenRouter;
     }
 
     private static int ParseInteger(string value)
@@ -302,7 +378,7 @@ public sealed class SettingsControl : UserControl
             : double.NaN;
     }
 
-    private static Control WrapWithHelpText(Control control, string helpText)
+    private static Control WrapWithHelpText(Control control, Label helpLabel)
     {
         var panel = new TableLayoutPanel
         {
@@ -312,34 +388,43 @@ public sealed class SettingsControl : UserControl
             Margin = new Padding(0),
         };
         panel.Controls.Add(control, 0, 0);
-        panel.Controls.Add(
-            new Label
-            {
-                Text = helpText,
-                AutoSize = true,
-                ForeColor = SystemColors.GrayText,
-                Margin = new Padding(0, 2, 0, 8),
-                MaximumSize = new Size(340, 0),
-            },
-            0,
-            1);
+        panel.Controls.Add(helpLabel, 0, 1);
         return panel;
+    }
+
+    private static Label CreateHelpLabel(string text = "")
+    {
+        return new Label
+        {
+            Text = text,
+            AutoSize = true,
+            ForeColor = SystemColors.GrayText,
+            Margin = new Padding(0, 2, 0, 8),
+            MaximumSize = new Size(340, 0),
+        };
     }
 
     private static void AddRow(TableLayoutPanel layout, int rowIndex, string labelText, Control control)
     {
+        AddRow(layout, rowIndex, CreateFieldLabel(labelText), control);
+    }
+
+    private static void AddRow(TableLayoutPanel layout, int rowIndex, Label label, Control control)
+    {
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.Controls.Add(
-            new Label
-            {
-                Text = labelText,
-                AutoSize = true,
-                Font = new Font(SystemFonts.MessageBoxFont, FontStyle.Bold),
-                Margin = new Padding(0, 4, 12, 8),
-            },
-            0,
-            rowIndex);
+        layout.Controls.Add(label, 0, rowIndex);
         layout.Controls.Add(control, 1, rowIndex);
+    }
+
+    private static Label CreateFieldLabel(string labelText)
+    {
+        return new Label
+        {
+            Text = labelText,
+            AutoSize = true,
+            Font = new Font(SystemFonts.MessageBoxFont, FontStyle.Bold),
+            Margin = new Padding(0, 4, 12, 8),
+        };
     }
 
     private static Label CreateValueLabel()

@@ -1,12 +1,12 @@
 ﻿# WordAiAddin
 
-WordAiAddin is a Microsoft Word VSTO add-in for Windows desktop Word. It sends selected document text to a configured OpenRouter model, shows the AI result in a review pane, and lets the user apply changes back into the document in a controlled preview-first workflow.
+WordAiAddin is a Microsoft Word VSTO add-in for Windows desktop Word. It sends selected document text to a configured AI provider, shows the AI result in a review pane, and lets the user apply changes back into the document in a controlled preview-first workflow.
 
 ## Features
 
 - Ribbon-based Word integration with prose editing modes and equation commands.
 - Review pane with source preview, generated preview, retry, cancel, copy, replace, insert-below, and new-document actions.
-- Secure local OpenRouter configuration with DPAPI-protected API-key storage.
+- Provider-aware configuration for OpenRouter or a local OpenAI-compatible server, with DPAPI-protected per-provider API-key storage.
 - Dedicated equation workflow for converting selected content or AI-produced LaTeX into real Word equation objects.
 - Structured local logging with redaction, retention, and opt-in developer-only debug previews.
 - Current-user MSI packaging with prerequisite-aware install and uninstall helper scripts.
@@ -41,23 +41,39 @@ After installation:
 
 1. Open Microsoft Word.
 2. Confirm the `AI Writing Assistant` ribbon appears.
-3. Open `Settings` and configure OpenRouter.
+3. Open `Settings` and configure the provider you want to use.
 
 Built MSI output path in this repo:
 
 - `artifacts/installer/WordAiAddin-1.0.0.msi`
 
-## Configure OpenRouter
+## Configure A Provider
 
 1. Open Word.
 2. Open the `Settings` pane from the ribbon.
-3. Enter:
-   - OpenRouter API key
-   - Base URL, usually `https://openrouter.ai/api/v1`
+3. Choose `Provider`:
+   - `OpenRouter`
+   - `Local`
+4. Enter:
+   - Base URL
    - Chat path, usually `/chat/completions`
-   - Model name, for example `openai/gpt-4.1-mini`
-4. Save the settings.
-5. Click `Test Connection`.
+   - Model name
+   - API key if the provider requires one
+5. Save the settings.
+6. Click `Test Connection`.
+
+OpenRouter example:
+
+- Base URL: `https://openrouter.ai/api/v1`
+- Model name: `openai/gpt-4.1-mini`
+
+Local GGUF example:
+
+- Provider: `Local`
+- Base URL: `http://127.0.0.1:1234/v1`
+- Model name: `unsloth/gemma-4-E4B-it-GGUF`
+
+The local provider mode expects an already running OpenAI-compatible local server such as `llama.cpp` or `llama-cpp-python`. The add-in does not start or manage the local runtime for you.
 
 ## Uninstall
 
@@ -88,7 +104,7 @@ powershell.exe -ExecutionPolicy Bypass -File .\installer\Build-WordAiAddinMsi.ps
 Application data is stored under `%LOCALAPPDATA%\WordAiAddin`:
 
 - `Config\app-settings.xml`: non-secret settings
-- `SecureStorage\*.bin`: DPAPI-protected API key
+- `SecureStorage\*.bin`: DPAPI-protected provider API keys
 - `Logs\session-*.log`: local diagnostics
 
 Debug previews are disabled by default. If a developer enables debug logging locally, the session log can include truncated source text, prompts, and AI responses for troubleshooting.

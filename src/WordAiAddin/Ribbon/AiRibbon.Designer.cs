@@ -138,7 +138,7 @@
             this.settingsButton.Label = "Settings";
             this.settingsButton.Name = "settingsButton";
             this.settingsButton.ShowImage = true;
-            this.settingsButton.SuperTip = "Open the local OpenRouter and add-in configuration pane.";
+            this.settingsButton.SuperTip = "Open the provider and add-in configuration pane.";
             this.settingsButton.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.SettingsButton_Click);
             // 
             // equationGroup

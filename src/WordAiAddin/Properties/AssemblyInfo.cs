@@ -2,7 +2,7 @@
 using System.Runtime.InteropServices;
 
 [assembly: AssemblyTitle("WordAiAddin")]
-[assembly: AssemblyDescription("Microsoft Word VSTO add-in for AI-assisted editing via OpenRouter.")]
+[assembly: AssemblyDescription("Microsoft Word VSTO add-in for AI-assisted editing via OpenRouter or local OpenAI-compatible providers.")]
 [assembly: AssemblyConfiguration("")]
 [assembly: AssemblyCompany("WordAiAddin contributors")]
 [assembly: AssemblyProduct("WordAiAddin")]

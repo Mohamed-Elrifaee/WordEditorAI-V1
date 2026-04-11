@@ -1,8 +1,9 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <AppSettings>
-  <OpenRouterBaseUrl>https://openrouter.ai/api/v1</OpenRouterBaseUrl>
+  <Provider>OpenRouter</Provider>
+  <BaseUrl>https://openrouter.ai/api/v1</BaseUrl>
   <ChatCompletionsPath>/chat/completions</ChatCompletionsPath>
-  <DefaultModel>openai/gpt-4.1-mini</DefaultModel>
+  <ModelName>openai/gpt-4.1-mini</ModelName>
   <TimeoutSeconds>60</TimeoutSeconds>
   <MaxInputCharacters>12000</MaxInputCharacters>
   <HttpReferer></HttpReferer>

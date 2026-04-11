@@ -171,29 +171,29 @@ public sealed class ResponseParserService
         if (statusCode == HttpStatusCode.Unauthorized || statusCode == HttpStatusCode.Forbidden)
         {
             return string.IsNullOrWhiteSpace(providerMessage)
-                ? "OpenRouter API key was rejected. Check the key and retry."
-                : "OpenRouter API key was rejected. " + providerMessage;
+                ? "The configured API key was rejected. Check the provider settings and retry."
+                : "The configured API key was rejected. " + providerMessage;
         }
 
         if ((int)statusCode == 429)
         {
             return string.IsNullOrWhiteSpace(providerMessage)
-                ? "OpenRouter rate-limited the request. Please retry shortly."
-                : "OpenRouter rate-limited the request. " + providerMessage;
+                ? "The configured provider rate-limited the request. Please retry shortly."
+                : "The configured provider rate-limited the request. " + providerMessage;
         }
 
         if ((int)statusCode >= 500)
         {
             return string.IsNullOrWhiteSpace(providerMessage)
-                ? "OpenRouter or the selected provider returned a server error. Please retry shortly."
-                : "OpenRouter or the selected provider returned a server error. " + providerMessage;
+                ? "The configured provider returned a server error. Please retry shortly."
+                : "The configured provider returned a server error. " + providerMessage;
         }
 
         if (statusCode == HttpStatusCode.NotFound)
         {
             return string.IsNullOrWhiteSpace(providerMessage)
-                ? "The configured OpenRouter endpoint was not found. Check the base URL and chat path."
-                : "The configured OpenRouter endpoint was not found. " + providerMessage;
+                ? "The configured chat-completions endpoint was not found. Check the base URL and chat path."
+                : "The configured chat-completions endpoint was not found. " + providerMessage;
         }
 
         if (!string.IsNullOrWhiteSpace(providerMessage))
@@ -204,10 +204,10 @@ public sealed class ResponseParserService
         string rawSnippet = CreateSnippet(rawResponse);
         if (!string.IsNullOrWhiteSpace(rawSnippet))
         {
-            return "OpenRouter returned HTTP " + ((int)statusCode).ToString(CultureInfo.InvariantCulture) + ". " + rawSnippet;
+            return "The configured provider returned HTTP " + ((int)statusCode).ToString(CultureInfo.InvariantCulture) + ". " + rawSnippet;
         }
 
-        return "OpenRouter returned HTTP " + ((int)statusCode).ToString(CultureInfo.InvariantCulture) + ".";
+        return "The configured provider returned HTTP " + ((int)statusCode).ToString(CultureInfo.InvariantCulture) + ".";
     }
 
     private static string CreateSnippet(string? value)

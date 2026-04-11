@@ -183,7 +183,7 @@ $summaryInfo = $database.SummaryInformation(20)
 $summaryInfo.Property(2) = $productName
 $summaryInfo.Property(3) = 'Microsoft Word VSTO add-in MSI package'
 $summaryInfo.Property(4) = $manufacturer
-$summaryInfo.Property(5) = 'Word VSTO;OpenRouter;AI'
+$summaryInfo.Property(5) = 'Word VSTO;AI;OpenRouter;Local AI'
 $summaryInfo.Property(6) = 'Current-user MSI package for the WordAiAddin Word VSTO add-in.'
 $summaryInfo.Property(7) = 'Intel;1033'
 $summaryInfo.Property(9) = $packageCode
@@ -215,7 +215,7 @@ Add-MsiRow -TableName 'Feature' -Values @{
     Feature = 'MainFeature'
     Feature_Parent = $null
     Title = 'WordAiAddin'
-    Description = 'Word VSTO add-in for AI-assisted editing via OpenRouter.'
+    Description = 'Word VSTO add-in for AI-assisted editing via OpenRouter or local OpenAI-compatible providers.'
     Display = 1
     Level = 1
     Directory_ = 'INSTALLFOLDER'
