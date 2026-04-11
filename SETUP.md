@@ -42,10 +42,19 @@ Expected MSI output:
 
 ## Install For Local Validation
 
+Build the MSI first, then run the install helper.
+
 Recommended path:
 
 ```powershell
+powershell.exe -ExecutionPolicy Bypass -File .\installer\Build-WordAiAddinMsi.ps1 -Configuration Release
 powershell.exe -ExecutionPolicy Bypass -File .\installer\Install-WordAiAddin.ps1
+```
+
+The install helper uses `artifacts\installer\WordAiAddin-1.0.0.msi` by default. If that exact filename is missing, it falls back to the newest `artifacts\installer\WordAiAddin-*.msi` package. You can also point it at a specific package explicitly:
+
+```powershell
+powershell.exe -ExecutionPolicy Bypass -File .\installer\Install-WordAiAddin.ps1 -MsiPath .\artifacts\installer\WordAiAddin-1.0.0.msi
 ```
 
 This helper:
@@ -57,7 +66,9 @@ This helper:
 - registers the installed `.vsto` with the VSTO runtime for the current user
 - refreshes the Word add-in registry entry with the public ribbon name and description
 
-For upgrade or update validation, run the same install helper again with the new MSI. The helper removes the previous MSI package first and then installs the new one.
+If no MSI package is present, the helper stops with the exact `Build-WordAiAddinMsi.ps1` command to run next.
+
+For upgrade or update validation, rebuild the MSI and run the same install helper again. The helper removes the previous MSI package first and then installs the new one.
 
 ## Configure A Provider After Install
 
